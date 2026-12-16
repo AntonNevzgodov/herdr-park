@@ -20,7 +20,8 @@ def load_script():
 
 def paint(output, cols, nrows):
     """The cells a terminal shows after `output`, row by row ("" right of a wide character), failing if anything
-    is written past column `cols`."""
+    is written past column `cols`. Like a real terminal, after a write into the last column the cursor stays on
+    that column, so an erase there clears it."""
     grid = [[" "] * cols for _ in range(nrows)]
     y = x = 0
     for token in re.split(r"(\x1b\[[0-9;?]*[A-Za-z])", output):
@@ -30,9 +31,9 @@ def paint(output, cols, nrows):
         if move:
             y, x = int(move[1]) - 1, int(move[2]) - 1
         elif token == "\x1b[K":
-            grid[y][x:] = [" "] * (cols - x)
+            grid[y][min(x, cols - 1):] = [" "] * (cols - min(x, cols - 1))
         elif token == "\x1b[J":
-            grid[y][x:] = [" "] * (cols - x)
+            grid[y][min(x, cols - 1):] = [" "] * (cols - min(x, cols - 1))
             for row in grid[y + 1:]:
                 row[:] = [" "] * cols
         elif not token.startswith("\x1b"):
@@ -188,14 +189,28 @@ class Frame(unittest.TestCase):
     SCREEN = ws.parse_screen("\n".join(f"\x1b[32mline {i:02d} " + "界x" * 30 for i in range(30)))
     COLORS = ((200, 200, 200), (0, 0, 0))
 
-    def frame(self, layout, visible, **kw):
-        return ws.frame(self.SCREEN, layout, visible, self.COLORS, kw.get("title", "Title"), "since 12:00",
-                        kw.get("resuming", False))
+    def frame(self, layout, terminal, **kw):
+        return ws.frame(kw.get("screen", self.SCREEN), layout, terminal, self.COLORS, kw.get("title", "Title"),
+                        "since 12:00", kw.get("resuming", False))
 
     def test_never_writes_past_the_visible_width(self):
         for cols in (1, 9, 10, 37, 80, 121):
             for nrows in (1, 3, 8, 24):
                 paint(self.frame((cols, nrows), (cols, nrows)), cols, nrows)
+
+    def test_last_column_and_bottom_right_cell_are_kept(self):
+        screen = ws.parse_screen("\n".join("abcdefghij" * 3 for _ in range(12)))
+        for size in ((10, 12), (17, 12), (30, 12)):
+            rows = lines(paint(self.frame(size, size, screen=screen, title=""), *size))
+            self.assertEqual(rows[0][-1], ("abcdefghij" * 3)[size[0] - 1], size)
+            self.assertEqual(rows[-1][-1], ("abcdefghij" * 3)[size[0] - 1], size)
+
+    def test_terminal_larger_than_the_layout_is_cleared_around_it(self):
+        screen = ws.parse_screen("\n".join("x" * 50 for _ in range(30)))
+        stale = "".join(f"\x1b[{y + 1};1H" + "#" * 40 for y in range(20))
+        rows = lines(paint(stale + self.frame((20, 10), (40, 20), screen=screen, title=""), 40, 20))
+        self.assertEqual(rows[0], "x" * 20 + " " * 20)
+        self.assertTrue(all(r.strip() == "" for r in rows[10:]))
 
     def test_saved_screen_is_clipped_not_wrapped(self):
         rows = lines(paint(self.frame((20, 30), (20, 30)), 20, 30))

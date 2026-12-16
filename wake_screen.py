@@ -305,12 +305,15 @@ def compose(screen, cols, nrows, colors, title, since, resuming=False):
     return grid
 
 
-def emit(grid, cols, nrows):
-    """Escape sequences that paint the grid's top-left cols x nrows and clear the rest of the screen.
+def emit(grid, cols, nrows, terminal):
+    """Escape sequences that paint the grid's top-left cols x nrows and clear the rest of the terminal.
 
-    Every cell is painted in place, so a redraw never flashes a cleared screen.
+    Every cell is painted in place, so a redraw never flashes a cleared screen. The erases run only where the
+    terminal extends past what was painted: after a character in the last column the cursor stays on that
+    column, and an erase there would take the character with it.
     """
     out = []
+    clear_right = "\x1b[K" if cols < terminal[0] else ""
     for y in range(min(nrows, len(grid))):
         out.append(f"\x1b[{y + 1};1H")
         last = None
@@ -323,14 +326,17 @@ def emit(grid, cols, nrows):
                 out.append(cell.sgr)
                 last = cell.sgr
             out.append(cell.text)
-        out.append(RESET + "\x1b[K")
-    out.append(RESET + "\x1b[J")
+        out.append(RESET + clear_right)
+    if nrows < terminal[1]:
+        out.append(f"\x1b[{nrows + 1};1H\x1b[J")
     return "".join(out)
 
 
-def frame(screen, layout, visible, colors, title, since, resuming=False):
-    """Paint the screen laid out for `layout` (cols, rows), showing only what fits in `visible`."""
-    return emit(compose(screen, *layout, colors, title, since, resuming), *visible)
+def frame(screen, layout, terminal, colors, title, since, resuming=False):
+    """Paint the screen laid out for `layout` (cols, rows) on a terminal of size `terminal`, showing the part of
+    the layout that fits."""
+    visible = (min(layout[0], terminal[0]), min(layout[1], terminal[1]))
+    return emit(compose(screen, *layout, colors, title, since, resuming), *visible, terminal)
 
 
 # ---------------------------------------------------------------- the wake stub's screen
@@ -355,17 +361,16 @@ class WakeScreen:
         self.colors = (DEFAULT_FG, DEFAULT_BG)
         self.resized = True
 
-    def layout(self):
-        """(layout, visible): the size to lay the frame out for, and the part of it the terminal can show."""
-        real = tuple(os.get_terminal_size(self.fd))
-        if self.size_hint and (self.size_hint == real or time.monotonic() >= self.hint_until):
+    def sizes(self):
+        """(layout, terminal): the size to lay the frame out for, and the terminal's own."""
+        terminal = tuple(os.get_terminal_size(self.fd))
+        if self.size_hint and (self.size_hint == terminal or time.monotonic() >= self.hint_until):
             self.size_hint = None
-        layout = self.size_hint or real
-        return layout, (min(layout[0], real[0]), min(layout[1], real[1]))
+        return self.size_hint or terminal, terminal
 
     def draw(self, prefix="", resuming=False):
-        layout, visible = self.layout()
-        sys.stdout.write(prefix + frame(self.screen, layout, visible, self.colors, self.title, self.since, resuming))
+        layout, terminal = self.sizes()
+        sys.stdout.write(prefix + frame(self.screen, layout, terminal, self.colors, self.title, self.since, resuming))
         sys.stdout.flush()
 
     def run(self, on_first_frame=None):
