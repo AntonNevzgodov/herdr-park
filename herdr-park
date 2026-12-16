@@ -628,6 +628,7 @@ def refresh_live(reset=False):
     ws = {w["workspace_id"]: w.get("label") for w in herdr("workspace", "list")["workspaces"]}
     tabs = {t["tab_id"]: t.get("label") for t in herdr("tab", "list")["tabs"]}
     panes = {p["pane_id"] for p in herdr("pane", "list")["panes"]}
+    agents = [a for a in agents if a["pane_id"] in panes]  # the agent list can keep a closed pane for a moment
     t = time.time()
     with locked():
         live = {} if reset else read_json(LIVE, {})  # after a server restart pane ids can differ: start over
