@@ -94,8 +94,9 @@ fs.writeFileSync(
   `PROMPT='%F{245}storefront-api%f %F{110}❯%f '\nRPROMPT=''\nexport PATH="${TOOLS}:$PATH"\nunsetopt BEEP\nsetopt interactivecomments\n`,
 );
 
-// 4. An isolated herdr server ("demo"), never your real session.
+// 4. An isolated herdr server ("demo"), never your real session, with the demo's own herdr config.
 env.ZDOTDIR = zdot;
+env.HERDR_CONFIG_PATH = path.join(DEMO, "herdr-config.toml");
 spawn("herdr", ["--session", "demo", "server"], { env, detached: true, stdio: "ignore" }).unref();
 for (let i = 0; i < 40 && !fs.existsSync(SOCK); i++) await sleep(250);
 await sleep(500);
