@@ -85,6 +85,7 @@ log("moved aside:", fs.readdirSync(ASIDE).join(", ") || "nothing");
 const TOOLS = path.join(path.dirname(PROJECT), "bin");
 fs.mkdirSync(TOOLS, { recursive: true });
 fs.copyFileSync(path.join(REPO, "herdr-park"), path.join(TOOLS, "herdr-park"));
+fs.copyFileSync(path.join(REPO, "wake_screen.py"), path.join(TOOLS, "wake_screen.py"));
 fs.chmodSync(path.join(TOOLS, "herdr-park"), 0o755);
 const zdot = path.join(DEMO, "zdotdir");
 fs.mkdirSync(zdot, { recursive: true });
